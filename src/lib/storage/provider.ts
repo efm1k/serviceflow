@@ -54,7 +54,10 @@ export function sniffMime(buffer: Buffer, declared?: string): string | null {
 }
 
 export function sanitizeOriginalName(name: string): string {
-  const base = path.basename(name).replace(/[^\w.\-а-яА-ЯёЁ ]+/g, "_").slice(0, 120);
+  // Split on both separators so Windows paths are stripped on POSIX CI too.
+  const base = (name.split(/[/\\]/).pop() ?? name)
+    .replace(/[^\w.\-а-яА-ЯёЁ ]+/g, "_")
+    .slice(0, 120);
   return base || "file";
 }
 
