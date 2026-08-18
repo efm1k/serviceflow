@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: serviceflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: serviceflow
+      POSTGRES_PASSWORD: serviceflow
+      POSTGRES_DB: serviceflow
+    ports:
+      - "5435:5432"
+    volumes:
+      - serviceflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U serviceflow -d serviceflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  serviceflow_pgdata:

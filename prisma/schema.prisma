@@ -1,0 +1,330 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CLIENT
+  DISPATCHER
+  TECHNICIAN
+  ADMIN
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum TicketStatus {
+  NEW
+  TRIAGE
+  ASSIGNED
+  DIAGNOSTICS
+  AWAITING_APPROVAL
+  IN_PROGRESS
+  QUALITY_CHECK
+  WAITING_CLIENT
+  COMPLETED
+  REOPENED
+  CANCELLED
+}
+
+enum CommentVisibility {
+  PUBLIC
+  INTERNAL
+}
+
+enum NotificationChannel {
+  IN_APP
+  MOCK
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  firstName    String
+  lastName     String
+  passwordHash String?
+  role         Role     @default(CLIENT)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships          OrganizationMember[]
+  createdTickets       Ticket[]               @relation("TicketAuthor")
+  assignedTickets      Ticket[]               @relation("TicketAssignee")
+  assignments          TicketAssignment[]     @relation("AssignmentTechnician")
+  madeAssignments      TicketAssignment[]     @relation("AssignmentActor")
+  comments             TicketComment[]
+  attachments          TicketAttachment[]
+  statusChanges        TicketStatusHistory[]
+  workEntries          WorkEntry[]
+  materialEntries      MaterialEntry[]
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members OrganizationMember[]
+  sites   Site[]
+  tickets Ticket[]
+
+  @@index([isActive])
+}
+
+model OrganizationMember {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@index([organizationId])
+}
+
+model Site {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  address        String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tickets      Ticket[]
+
+  @@index([organizationId])
+  @@index([isActive])
+}
+
+model SlaPolicy {
+  id                   String         @id @default(cuid())
+  name                 String
+  priority             TicketPriority @unique
+  firstResponseMinutes Int
+  resolutionMinutes    Int
+  nearBreachMinutes    Int
+  isActive             Boolean        @default(true)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  categories TicketCategory[]
+  tickets    Ticket[]
+
+  @@index([isActive])
+}
+
+model TicketCategory {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String
+  slaId       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sla     SlaPolicy? @relation(fields: [slaId], references: [id], onDelete: SetNull)
+  tickets Ticket[]
+
+  @@index([slaId])
+  @@index([isActive])
+}
+
+model Ticket {
+  id                 String         @id @default(cuid())
+  number             String         @unique
+  organizationId     String
+  siteId             String
+  createdById        String
+  categoryId         String
+  title              String
+  description        String
+  priority           TicketPriority @default(NORMAL)
+  status             TicketStatus   @default(NEW)
+  assignedToId       String?
+  slaId              String?
+  dueAt              DateTime?
+  firstResponseDueAt DateTime?
+  firstResponseAt    DateTime?
+  resolvedAt         DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  site          Site                   @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  createdBy     User                   @relation("TicketAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  assignedTo    User?                  @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  category      TicketCategory         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  sla           SlaPolicy?             @relation(fields: [slaId], references: [id], onDelete: SetNull)
+  assignments   TicketAssignment[]
+  comments      TicketComment[]
+  attachments   TicketAttachment[]
+  statusHistory TicketStatusHistory[]
+  workEntries   WorkEntry[]
+  materials     MaterialEntry[]
+  notifications Notification[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([priority])
+  @@index([assignedToId])
+  @@index([siteId])
+  @@index([categoryId])
+  @@index([createdAt])
+  @@index([dueAt])
+  @@index([slaId])
+}
+
+model TicketAssignment {
+  id           String   @id @default(cuid())
+  ticketId     String
+  userId       String
+  assignedById String
+  createdAt    DateTime @default(now())
+
+  ticket     Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user       User   @relation("AssignmentTechnician", fields: [userId], references: [id], onDelete: Restrict)
+  assignedBy User   @relation("AssignmentActor", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@index([userId])
+}
+
+model TicketComment {
+  id          String             @id @default(cuid())
+  ticketId    String
+  authorId    String
+  body        String
+  visibility  CommentVisibility  @default(PUBLIC)
+  createdAt   DateTime           @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@index([authorId])
+}
+
+model TicketAttachment {
+  id           String   @id @default(cuid())
+  ticketId     String
+  uploadedById String
+  originalName String
+  storageKey   String
+  mimeType     String
+  byteSize     Int
+  createdAt    DateTime @default(now())
+
+  ticket     Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  uploadedBy User   @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+}
+
+model TicketStatusHistory {
+  id          String        @id @default(cuid())
+  ticketId    String
+  fromStatus  TicketStatus?
+  toStatus    TicketStatus
+  changedById String
+  note        String?
+  createdAt   DateTime      @default(now())
+
+  ticket    Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  changedBy User   @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@index([changedById])
+}
+
+model WorkEntry {
+  id            String   @id @default(cuid())
+  ticketId      String
+  description   String
+  durationHours Float
+  performedById String
+  createdAt     DateTime @default(now())
+
+  ticket      Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  performedBy User   @relation(fields: [performedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+}
+
+model MaterialEntry {
+  id          String   @id @default(cuid())
+  ticketId    String
+  name        String
+  quantity    Float
+  unit        String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  ticket    Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  ticketId  String?
+  title     String
+  body      String
+  channel   NotificationChannel @default(IN_APP)
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket Ticket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([ticketId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+model TicketCounter {
+  id    String @id
+  value Int
+}

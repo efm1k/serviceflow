@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: serviceflow
+          POSTGRES_PASSWORD: serviceflow
+          POSTGRES_DB: serviceflow
+        ports:
+          - 5435:5432
+        options: >-
+          --health-cmd "pg_isready -U serviceflow -d serviceflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://serviceflow:serviceflow@localhost:5435/serviceflow?schema=public
+      AUTH_SECRET: ci-placeholder-secret-not-used-in-production
+      APP_URL: http://localhost:3002
+      DEMO_MODE: "false"
+      NEXT_PUBLIC_DEMO_MODE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx prisma migrate deploy
+      - run: npm run build
