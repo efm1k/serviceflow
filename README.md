@@ -75,4 +75,10 @@ Coverage includes SLA, status transitions, RBAC, demo auth, tenant isolation, in
 
 Set `DEMO_MODE=false`, replace `AUTH_SECRET`, and do not publish seed passwords. Local object storage is not S3.
 
+## Public demo
+
+Live URL: https://efm1k-serviceflow.vercel.app/demo
+
+`DEMO_MODE=true` on this host only. Code default remains `false`. Data is synthetic. Visitors share one seeded database; ticket mutations are allowed. There is no public “delete everything” control. Reset is `npx prisma db seed` against the demo database (wipes operational rows and restores 34 tickets including SF-1024). Uploads use ephemeral local disk on the host.
+
 Part of a larger engineering portfolio. Other demo applications are published separately.

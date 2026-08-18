@@ -18,3 +18,7 @@ playwright-report
 test-results
 npm-debug.log*
 PUBLIC_MANIFEST.md
+
+.vercel
+.env*
+!.env.example
